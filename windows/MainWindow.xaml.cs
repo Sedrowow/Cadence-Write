@@ -6,20 +6,29 @@ namespace CadenceWrite.Windows;
 public partial class MainWindow : Window
 {
     private OverlayWindow? overlay;
-    internal static readonly Uri StudioUri = new("http://127.0.0.1:3000/");
+    private LocalServer? server;
+    internal static readonly Uri StudioUri = LocalServer.Address;
 
     public MainWindow()
     {
         InitializeComponent();
         Loaded += Initialize;
-        Closed += (_, _) => overlay?.Close();
+        Closed += async (_, _) =>
+        {
+            overlay?.Close();
+            if (server != null) await server.DisposeAsync();
+        };
     }
 
     private async void Initialize(object sender, RoutedEventArgs e)
     {
         try
         {
-            var environment = await CoreWebView2Environment.CreateAsync();
+            server = await LocalServer.StartAsync();
+            var userData = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "CadenceWrite", "WebView2");
+            var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: userData);
             await Studio.EnsureCoreWebView2Async(environment);
             RestrictNavigation(Studio.CoreWebView2);
             Studio.Source = StudioUri;

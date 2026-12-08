@@ -20,24 +20,34 @@ stop monitoring before entering private information. Applying a suggestion repla
 the whole field value, which can remove formatting or undo history. It checks that the
 field has not changed first; review changes before continuing.
 
-To run from source on Windows, install Node.js 20.19 or newer, the .NET 8 SDK, and the
-Microsoft Edge WebView2 runtime. From the repository directory, run:
+### Run the packaged app
+
+On 64-bit Windows, run `builds/windows-x64/CadenceWrite.exe`. The executable includes
+the studio, local server, and .NET runtime; Node.js and the .NET SDK are not needed to
+run it. The Microsoft Edge WebView2 runtime must be installed. The app binds only to
+`127.0.0.1:43179`; if that port is in use, it will report an error rather than connect
+to another server. The System Overlay tab is a simulation; use the separate overlay
+window for supported external applications.
+
+The optional AI functions use the `GEMINI_API_KEY` environment variable present when
+the executable starts. Instant suggestions work without it. The bundled server serves
+only the app and rejects cross-origin API requests.
+
+### Build from source
+
+Install Node.js 20.19 or newer and the .NET 8 SDK, then run:
 
 ```powershell
 npm install --legacy-peer-deps
-$env:HOST = "127.0.0.1"
-npm run dev
+npm run package:windows
 ```
 
-In another PowerShell window:
+This creates `builds/windows-x64/CadenceWrite.exe`. To exercise the embedded server
+after building the web app, run:
 
 ```powershell
-dotnet run --project windows/CadenceWrite.Windows.csproj
+dotnet run --project windows/tests/ServerCheck.csproj
 ```
-
-Keep the local server running and enable monitoring in the overlay. Only run the
-companion against a trusted local server at `http://127.0.0.1:3000`. The System Overlay
-tab in the browser is a simulation, not the Windows integration.
 
 ## Languages
 
