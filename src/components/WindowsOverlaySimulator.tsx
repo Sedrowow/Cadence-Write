@@ -14,6 +14,7 @@ import {
 import { HighlightedEditor } from './HighlightedEditor';
 import { GENERAL_STYLES } from '../data/presets';
 import { analyzeTextLocally, applySuggestion } from '../utils/analyzer';
+import { languageLabel, resolveLanguage, type LanguageMode } from '../utils/language';
 import type {
   CustomReplacementRule,
   PersonalStyleData,
@@ -33,6 +34,7 @@ interface WindowsOverlaySimulatorProps {
   personalStyle: PersonalStyleData;
   customRules: CustomReplacementRule[];
   ignoredWords: string[];
+  languageMode: LanguageMode;
   onResetApps: () => void;
 }
 
@@ -53,6 +55,7 @@ export const WindowsOverlaySimulator: React.FC<WindowsOverlaySimulatorProps> = (
   personalStyle,
   customRules,
   ignoredWords,
+  languageMode,
   onResetApps,
 }) => {
   const [overlayExpanded, setOverlayExpanded] = useState(true);
@@ -70,8 +73,9 @@ export const WindowsOverlaySimulator: React.FC<WindowsOverlaySimulatorProps> = (
         customRules,
         ignoredWords,
         dismissedIds,
+        languageMode,
       }),
-    [activeApp.text, activeStyleId, personalStyle, customRules, ignoredWords, dismissedIds]
+    [activeApp.text, activeStyleId, personalStyle, customRules, ignoredWords, dismissedIds, languageMode]
   );
 
   const activeStyleLabel =
@@ -93,7 +97,7 @@ export const WindowsOverlaySimulator: React.FC<WindowsOverlaySimulatorProps> = (
             Windows System-Wide Companion Simulation
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Switch between native desktop apps below and type in any field to test the floating real-time suggestion overlay.
+            This is a demo, not a connection to other apps. For the real overlay, run the Windows companion and enable monitoring.
           </p>
         </div>
 
@@ -223,6 +227,9 @@ export const WindowsOverlaySimulator: React.FC<WindowsOverlaySimulatorProps> = (
                         </option>
                       </select>
                     </div>
+                    <p className="text-xs text-slate-400">
+                      Language: {languageLabel(resolveLanguage(activeApp.text, languageMode))}
+                    </p>
 
                     {suggestions.length === 0 ? (
                       <div className="py-3 px-3 bg-slate-800/70 rounded-lg flex items-center gap-2.5 text-xs text-slate-200">

@@ -1,4 +1,5 @@
 import { GENERAL_STYLES } from '../data/presets';
+import { detectLanguage, resolveLanguage, type LanguageMode } from './language';
 import type {
   CustomReplacementRule,
   PersonalStyleData,
@@ -215,6 +216,22 @@ const CLARITY_RULES: RulePattern[] = [
   },
 ];
 
+const GERMAN_RULES: RulePattern[] = [
+  { pattern: /(?<!\p{L})garnicht(?!\p{L})/giu, replacements: ['gar nicht'], category: 'grammar', reason: '"Gar nicht" wird getrennt geschrieben.' },
+  { pattern: /(?<!\p{L})warscheinlich(?!\p{L})/giu, replacements: ['wahrscheinlich'], category: 'grammar', reason: 'Das Wort wird mit "h" geschrieben.' },
+  { pattern: /(?<!\p{L})standart(?!\p{L})/giu, replacements: ['Standard'], category: 'grammar', reason: 'Die richtige Schreibweise ist "Standard".' },
+  { pattern: /(?<!\p{L})seperat(?!\p{L})/giu, replacements: ['separat'], category: 'grammar', reason: 'Die richtige Schreibweise ist "separat".' },
+  { pattern: /(?<!\p{L})wiederspiegeln(?!\p{L})/giu, replacements: ['widerspiegeln'], category: 'grammar', reason: 'Hier steht "wider" ohne "e".' },
+  { pattern: /(?<!\p{L})(\p{L}+)\s+\1(?!\p{L})/giu, replacements: ['$1'], category: 'grammar', reason: 'Wiederholtes Wort.' },
+  { pattern: /(?<!\p{L})zum jetzigen Zeitpunkt(?!\p{L})/giu, replacements: ['jetzt'], category: 'clarity', reason: '"Jetzt" ist kürzer und klarer.' },
+];
+
+const GERMAN_STYLE_RULES: Partial<Record<StyleId, RulePattern[]>> = {
+  executive: [{ pattern: /(?<!\p{L})in Bezug auf(?!\p{L})/giu, replacements: ['zu'], category: 'style', reason: '"Zu" ist eine knappe Alternative.' }],
+  conversational: [{ pattern: /(?<!\p{L})des Weiteren(?!\p{L})/giu, replacements: ['außerdem'], category: 'style', reason: '"Außerdem" klingt natürlicher.' }],
+  creative: [{ pattern: /(?<!\p{L})sehr gut(?!\p{L})/giu, replacements: ['hervorragend'], category: 'style', reason: 'Ein präziseres Adjektiv ersetzt die Verstärkung.' }],
+};
+
 function matchCase(source: string, target: string): string {
   if (!target) return target;
   if (source === source.toUpperCase() && source !== source.toLowerCase()) {
@@ -263,6 +280,7 @@ export interface AnalyzeLocalOptions {
   customRules?: CustomReplacementRule[];
   ignoredWords?: string[];
   dismissedIds?: string[];
+  languageMode?: LanguageMode;
 }
 
 export function analyzeTextLocally(text: string, options: AnalyzeLocalOptions): Suggestion[] {
@@ -273,11 +291,12 @@ export function analyzeTextLocally(text: string, options: AnalyzeLocalOptions): 
   const ignoredSet = new Set((options.ignoredWords ?? []).map((w) => w.toLowerCase()));
   const dismissedSet = new Set(options.dismissedIds ?? []);
   const candidates: Suggestion[] = [];
+  const language = resolveLanguage(text, options.languageMode ?? 'en');
 
   // 1. Standalone lowercase "i"
   const pronounRegex = /(^|[\s(])i(?=['’](?:m|s|d|ll|ve|re)\b|[\s,.!?;:)]|$)/g;
   let match: RegExpExecArray | null;
-  while ((match = pronounRegex.exec(text)) !== null) {
+  while (language === 'en' && (match = pronounRegex.exec(text)) !== null) {
     const prefixLen = match[1].length;
     const start = match.index + prefixLen;
     const end = start + 1;
@@ -299,7 +318,7 @@ export function analyzeTextLocally(text: string, options: AnalyzeLocalOptions): 
 
   // 2. Sentence-start lowercase after punctuation
   const capRegex = /(^|[.!?]\s+)([a-z])/g;
-  while ((match = capRegex.exec(text)) !== null) {
+  while (language === 'en' && (match = capRegex.exec(text)) !== null) {
     const start = match.index + match[1].length;
     const end = start + 1;
     const original = text.slice(start, end);
@@ -320,7 +339,10 @@ export function analyzeTextLocally(text: string, options: AnalyzeLocalOptions): 
   }
 
   // 3. Grammar rules
-  for (const rule of GRAMMAR_RULES) {
+  const languageRules = language === 'en'
+    ? [...GRAMMAR_RULES, ...CLARITY_RULES]
+    : language === 'de' ? [...GERMAN_RULES, ...(GERMAN_STYLE_RULES[options.styleId] ?? [])] : [];
+  for (const rule of languageRules) {
     const regex = new RegExp(rule.pattern.source, rule.pattern.flags);
     while ((match = regex.exec(text)) !== null) {
       const original = match[0];
@@ -328,7 +350,7 @@ export function analyzeTextLocally(text: string, options: AnalyzeLocalOptions): 
       const end = start + original.length;
       if (ignoredSet.has(original.toLowerCase())) continue;
 
-      const id = `grammar-${start}-${original.toLowerCase()}`;
+      const id = `${rule.category}-${start}-${original.toLowerCase()}`;
       if (dismissedSet.has(id)) continue;
 
       const replacements = rule.replacements.map((tpl) => {
@@ -342,7 +364,7 @@ export function analyzeTextLocally(text: string, options: AnalyzeLocalOptions): 
         end,
         original,
         replacements,
-        category: 'grammar',
+        category: rule.category,
         reason: rule.reason,
         source: 'local',
       });
@@ -352,7 +374,7 @@ export function analyzeTextLocally(text: string, options: AnalyzeLocalOptions): 
   // 4. Custom user rules
   for (const rule of options.customRules ?? []) {
     if (!rule.enabled || !rule.avoid.trim() || !rule.prefer.trim()) continue;
-    const regex = new RegExp(`\\b${escapeRegExp(rule.avoid.trim())}\\b`, 'gi');
+    const regex = new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(rule.avoid.trim())}(?![\\p{L}\\p{N}_])`, 'giu');
     while ((match = regex.exec(text)) !== null) {
       const original = match[0];
       const start = match.index;
@@ -375,41 +397,11 @@ export function analyzeTextLocally(text: string, options: AnalyzeLocalOptions): 
     }
   }
 
-  // 5. Clarity & conciseness rules
-  for (const rule of CLARITY_RULES) {
-    const regex = new RegExp(rule.pattern.source, rule.pattern.flags);
-    while ((match = regex.exec(text)) !== null) {
-      const original = match[0];
-      const start = match.index;
-      const end = start + original.length;
-      if (ignoredSet.has(original.toLowerCase())) continue;
-
-      const id = `clarity-${start}-${original.toLowerCase()}`;
-      if (dismissedSet.has(id)) continue;
-
-      const replacements = rule.replacements.map((tpl) => {
-        if (tpl === '') return '';
-        return matchCase(original, tpl);
-      });
-
-      candidates.push({
-        id,
-        start,
-        end,
-        original,
-        replacements,
-        category: 'clarity',
-        reason: rule.reason,
-        source: 'local',
-      });
-    }
-  }
-
   // 6. Style-specific word replacements
   const profile = getStyleProfile(options.styleId, options.personalStyle);
-  for (const pair of profile.preferredPairs) {
+  for (const pair of (language === 'en' || options.styleId === 'personal' ? profile.preferredPairs : [])) {
     if (!pair.avoid.trim() || !pair.prefer.trim()) continue;
-    const regex = new RegExp(`\\b${escapeRegExp(pair.avoid.trim())}\\b`, 'gi');
+    const regex = new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(pair.avoid.trim())}(?![\\p{L}\\p{N}_])`, 'giu');
     while ((match = regex.exec(text)) !== null) {
       const original = match[0];
       const start = match.index;
@@ -630,6 +622,13 @@ export function extractLocalStyleTraits(samples: string): PersonalStyleData {
       { avoid: 'assist', prefer: 'help', reason: 'Maintains crisp, balanced clarity.' },
       { avoid: 'endeavor', prefer: 'aim', reason: 'Matches your practical tone.' },
       { avoid: 'talk about', prefer: 'discuss', reason: 'Balanced professional phrasing.' }
+    );
+  }
+
+  if (detectLanguage(samples) === 'de') {
+    preferredPairs.splice(0, preferredPairs.length,
+      { avoid: 'zum jetzigen Zeitpunkt', prefer: 'jetzt', reason: 'Kürzer und klarer formuliert.' },
+      { avoid: 'des Weiteren', prefer: 'außerdem', reason: 'Eine natürliche Verbindung.' },
     );
   }
 
