@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    color: #0f172a;
+    background-color: #f8fafc;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.editor-typography {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.75;
+  letter-spacing: 0em;
+}
+
+.underline-grammar {
+  background-color: rgba(220, 38, 38, 0.1);
+  border-bottom: 2px solid #dc2626;
+  border-radius: 2px;
+}
+
+.underline-clarity {
+  background-color: rgba(217, 119, 6, 0.12);
+  border-bottom: 2px solid #d97706;
+  border-radius: 2px;
+}
+
+.underline-style {
+  background-color: rgba(37, 99, 235, 0.1);
+  border-bottom: 2px dashed #2563eb;
+  border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
