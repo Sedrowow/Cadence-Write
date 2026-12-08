@@ -8,3 +8,9 @@ coverage/
 !.env.example
 windows/bin/
 windows/obj/
+windows/tests/bin/
+windows/tests/obj/
+builds/*
+!builds/windows-x64/
+builds/windows-x64/*
+!builds/windows-x64/CadenceWrite.exe
