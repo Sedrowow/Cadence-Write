@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { TopBar, type AppView } from './components/TopBar';
 import { WritingStudio } from './components/WritingStudio';
 import { WindowsOverlaySimulator } from './components/WindowsOverlaySimulator';
@@ -26,26 +26,8 @@ import type {
   StyleId,
   Suggestion,
 } from './types/writing';
-
-const STORAGE_KEYS = {
-  draft: 'cadence_studio_draft_v1',
-  styleId: 'cadence_active_style_v1',
-  personalStyle: 'cadence_personal_style_v1',
-  customRules: 'cadence_custom_rules_v1',
-  ignoredWords: 'cadence_ignored_words_v1',
-  simApps: 'cadence_sim_apps_v1',
-  appStyles: 'cadence_app_styles_v1',
-};
-
-function readStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
+import { DEFAULT_CUSTOM_RULES, readStorage, STORAGE_KEYS } from './utils/storage';
+import { resolveLanguage, type LanguageMode } from './utils/language';
 
 export default function App() {
   const [activeView, setActiveView] = useState<AppView>('studio');
@@ -55,19 +37,14 @@ export default function App() {
   const [styleId, setStyleId] = useState<StyleId>(() =>
     readStorage(STORAGE_KEYS.styleId, 'executive')
   );
+  const [languageMode, setLanguageMode] = useState<LanguageMode>(() =>
+    readStorage(STORAGE_KEYS.languageMode, 'auto')
+  );
   const [personalStyle, setPersonalStyle] = useState<PersonalStyleData>(() =>
     readStorage(STORAGE_KEYS.personalStyle, DEFAULT_PERSONAL_STYLE)
   );
   const [customRules, setCustomRules] = useState<CustomReplacementRule[]>(() =>
-    readStorage(STORAGE_KEYS.customRules, [
-      {
-        id: 'default-synergy',
-        avoid: 'synergy',
-        prefer: 'collaboration',
-        reason: 'Prefer concrete team language over buzzwords.',
-        enabled: true,
-      },
-    ])
+    readStorage(STORAGE_KEYS.customRules, DEFAULT_CUSTOM_RULES)
   );
   const [ignoredWords, setIgnoredWords] = useState<string[]>(() =>
     readStorage(STORAGE_KEYS.ignoredWords, [])
@@ -93,6 +70,16 @@ export default function App() {
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const analysisController = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    analysisController.current?.abort();
+    analysisController.current = null;
+    setIsAnalyzing(false);
+    setAiRawSuggestions([]);
+    setAiSummary(null);
+    return () => analysisController.current?.abort();
+  }, [text, styleId, languageMode, personalStyle]);
 
   useEffect(() => {
     try {
@@ -109,6 +96,14 @@ export default function App() {
       // ignore
     }
   }, [styleId]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.languageMode, JSON.stringify(languageMode));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [languageMode]);
 
   useEffect(() => {
     try {
@@ -158,8 +153,9 @@ export default function App() {
         customRules,
         ignoredWords,
         dismissedIds,
+        languageMode,
       }),
-    [text, styleId, personalStyle, customRules, ignoredWords, dismissedIds]
+    [text, styleId, personalStyle, customRules, ignoredWords, dismissedIds, languageMode]
   );
 
   const suggestions = useMemo(
@@ -219,23 +215,29 @@ export default function App() {
     if (!text.trim()) return;
 
     const profile = getStyleProfile(styleId, personalStyle);
+    const controller = new AbortController();
+    analysisController.current = controller;
     setIsAnalyzing(true);
     setAiError(null);
 
     try {
       const response = await fetch('/api/analyze', {
         method: 'POST',
+        signal: controller.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text,
           styleName: profile.name,
           styleDescription: profile.description,
           personalSummary: styleId === 'personal' ? personalStyle.summary : undefined,
-          preferredPairs: profile.preferredPairs,
+          preferredPairs: resolveLanguage(text, languageMode) === 'de' && styleId !== 'personal'
+            ? [] : profile.preferredPairs,
+          language: resolveLanguage(text, languageMode),
         }),
       });
 
       const data = await response.json();
+      if (controller.signal.aborted) return;
       if (!response.ok) {
         setAiError(data.error || 'Unable to run AI deep style analysis right now.');
         return;
@@ -248,9 +250,14 @@ export default function App() {
         setAiSummary(data.summary.trim());
       }
     } catch {
-      setAiError('Network error while connecting to the style analysis service.');
+      if (!controller.signal.aborted) {
+        setAiError('Network error while connecting to the style analysis service.');
+      }
     } finally {
-      setIsAnalyzing(false);
+      if (analysisController.current === controller) {
+        analysisController.current = null;
+        setIsAnalyzing(false);
+      }
     }
   };
 
@@ -276,6 +283,13 @@ export default function App() {
             }}
             styleId={styleId}
             onStyleChange={handleStyleChange}
+            languageMode={languageMode}
+            onLanguageChange={(mode) => {
+              setLanguageMode(mode);
+              setAiRawSuggestions([]);
+              setAiSummary(null);
+              setActiveSuggestionId(null);
+            }}
             personalStyle={personalStyle}
             suggestions={suggestions}
             filter={filter}
@@ -324,6 +338,7 @@ export default function App() {
             personalStyle={personalStyle}
             customRules={customRules}
             ignoredWords={ignoredWords}
+            languageMode={languageMode}
             onResetApps={() => setSimApps(INITIAL_SIMULATED_APPS)}
           />
         )}

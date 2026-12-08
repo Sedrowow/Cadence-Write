@@ -3,6 +3,7 @@ import { Copy, Check, RotateCcw, Trash2 } from 'lucide-react';
 import { HighlightedEditor } from './HighlightedEditor';
 import { SuggestionsPanel, type FilterTab } from './SuggestionsPanel';
 import { GENERAL_STYLES } from '../data/presets';
+import { languageLabel, resolveLanguage, type LanguageMode } from '../utils/language';
 import type {
   PersonalStyleData,
   StyleId,
@@ -15,6 +16,8 @@ interface WritingStudioProps {
   onTextChange: (next: string) => void;
   styleId: StyleId;
   onStyleChange: (id: StyleId) => void;
+  languageMode: LanguageMode;
+  onLanguageChange: (mode: LanguageMode) => void;
   personalStyle: PersonalStyleData;
   suggestions: Suggestion[];
   filter: FilterTab;
@@ -38,6 +41,8 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
   onTextChange,
   styleId,
   onStyleChange,
+  languageMode,
+  onLanguageChange,
   personalStyle,
   suggestions,
   filter,
@@ -100,6 +105,15 @@ export const WritingStudio: React.FC<WritingStudioProps> = ({
             <option value="personal">
               My Personal Style — {personalStyle.voiceTitle}
             </option>
+          </select>
+
+          <label htmlFor="studio-language-select" className="text-xs font-semibold text-slate-700">Language</label>
+          <select id="studio-language-select" value={languageMode}
+            onChange={(e) => onLanguageChange(e.target.value as LanguageMode)}
+            className="px-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg">
+            <option value="auto">Auto ({languageLabel(resolveLanguage(text, 'auto'))})</option>
+            <option value="en">English</option>
+            <option value="de">German</option>
           </select>
 
           <div className="hidden xl:flex items-center gap-4 pl-3 border-l border-slate-200 text-xs text-slate-600">

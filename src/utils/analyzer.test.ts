@@ -8,6 +8,7 @@ import {
   mergeAiSuggestions,
 } from './analyzer';
 import { DEFAULT_PERSONAL_STYLE } from '../data/presets';
+import { detectLanguage } from './language';
 
 test('detects grammar, spelling, repeated words, and article mismatches', () => {
   const text = 'We recieve the the update from a hour ago and i should of checked.';
@@ -138,4 +139,33 @@ test('computes text metrics and extracts personal style traits', () => {
   assert.equal(metrics.words, 12);
   assert.equal(metrics.sentences, 3);
   assert.equal(metrics.styleAlignment, 100);
+});
+
+test('detects English and German but leaves ambiguous or mixed input undetermined', () => {
+  assert.equal(detectLanguage('We should receive the update.'), 'en');
+  assert.equal(detectLanguage('Wir haben das garnicht gesehen.'), 'de');
+  assert.equal(detectLanguage('Hallo hello'), 'unknown');
+  assert.equal(detectLanguage('123'), 'unknown');
+});
+
+test('applies German rules without English fixes and supports a manual language override', () => {
+  const text = 'Das ist garnicht der Standart und wir warten zum jetzigen Zeitpunkt.';
+  const options = { styleId: 'executive' as const, personalStyle: DEFAULT_PERSONAL_STYLE, languageMode: 'auto' as const };
+  const suggestions = analyzeTextLocally(text, options);
+  assert.equal(suggestions.find((s) => s.original === 'garnicht')?.replacements[0], 'gar nicht');
+  assert.equal(suggestions.find((s) => s.original === 'Standart')?.replacements[0], 'Standard');
+  assert.equal(suggestions.find((s) => s.original === 'zum jetzigen Zeitpunkt')?.replacements[0], 'jetzt');
+  assert.equal(analyzeTextLocally('Standart', { ...options, languageMode: 'en' }).length, 0);
+  assert.equal(analyzeTextLocally('warscheinlich', { ...options, languageMode: 'de' })[0]?.replacements[0], 'wahrscheinlich');
+  assert.equal(analyzeTextLocally('Hallo hello', options).length, 0);
+});
+
+test('matches German custom replacements at Unicode word boundaries', () => {
+  const suggestions = analyzeTextLocally('Wir sagen äußerst höflich.', {
+    styleId: 'personal',
+    personalStyle: DEFAULT_PERSONAL_STYLE,
+    languageMode: 'auto',
+    customRules: [{ id: 'de', avoid: 'äußerst', prefer: 'sehr', reason: '', enabled: true }],
+  });
+  assert.equal(suggestions.find((s) => s.original === 'äußerst')?.replacements[0], 'sehr');
 });

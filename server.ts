@@ -40,6 +40,7 @@ async function startServer() {
         styleDescription,
         personalSummary,
         preferredPairs,
+        language,
       } = req.body ?? {};
 
       if (typeof text !== 'string' || text.trim().length === 0) {
@@ -67,6 +68,9 @@ async function startServer() {
 
       const prompt = [
         `Target Writing Style: ${styleName || 'Executive Concise'}`,
+        language === 'de' ? 'The text is German. Suggest replacements in German.' : language === 'en'
+          ? 'The text is English. Suggest replacements in English.'
+          : 'Detect the language of the text and suggest replacements in that same language.',
         styleDescription ? `Style Guidelines: ${styleDescription}` : '',
         personalSummary ? `User's Personal Voice Notes: ${personalSummary}` : '',
         pairsContext,
@@ -232,7 +236,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  app.listen(PORT, process.env.HOST || '0.0.0.0', () => {
     console.log(`Cadence Write server running on http://0.0.0.0:${PORT}`);
   });
 }
